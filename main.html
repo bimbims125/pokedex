@@ -89,6 +89,27 @@
     .controls button:hover {
       background: #ffdb4d;
     }
+
+    .quick-select-btn {
+      padding: 6px 12px;
+      font-size: 12px;
+      border: 2px solid #ddd;
+      background: #f0f0f0;
+      color: #333;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .quick-select-btn:hover {
+      background: #e0e0e0;
+      border-color: #bbb;
+    }
+
+    #selectPokemonBtn:disabled {
+      background: #ccc !important;
+      cursor: not-allowed !important;
+    }
   </style>
 </head>
 <body>
@@ -102,7 +123,7 @@
           <div class="hp" id="enemy-hp"></div>
         </div>
       </div>
-      <img src="https://img.pokemondb.net/sprites/red-blue/normal/pikachu.png">
+      <img src="">
     </div>
 
     <!-- Player -->
@@ -114,7 +135,7 @@
           <div class="hp" id="player-hp"></div>
         </div>
       </div>
-      <img src="https://img.pokemondb.net/sprites/red-blue/back/normal/charmander.png">
+      <img src="">
     </div>
   </div>
 
@@ -122,16 +143,65 @@
   <div class="controls">
     <button onclick="attackEnemy()">Attack</button>
     <button onclick="healPlayer()">Heal</button>
+    <button onclick="openPokemonSelector()">Change Pokémon</button>
+  </div>
+
+  <!-- Pokemon Selector Modal -->
+  <div id="pokemonSelectorModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; align-items: center; justify-content: center;">
+    <div style="background: white; border-radius: 12px; padding: 30px; max-width: 500px; width: 90%; text-align: center; position: relative;">
+      <h2 style="margin-top: 0; color: #333;">Choose Your Pokémon</h2>
+
+      <!-- Search Section -->
+      <div style="margin-bottom: 20px;">
+        <input type="text" id="pokemonSearchInput" placeholder="Enter Pokémon name or ID (1-1010)"
+               style="width: 70%; padding: 8px; border: 2px solid #ddd; border-radius: 6px; margin-right: 10px;">
+        <button onclick="searchForPokemon()" style="padding: 8px 15px; border: none; background: #4CAF50; color: white; border-radius: 6px; cursor: pointer;">Search</button>
+      </div>
+
+      <!-- Pokemon Preview -->
+      <div id="pokemonPreview" style="min-height: 200px; border: 2px solid #ddd; border-radius: 8px; padding: 20px; margin-bottom: 20px; background: #f9f9f9;">
+        <div style="color: #666;">Search for a Pokémon to preview</div>
+      </div>
+
+      <!-- Quick Select Buttons -->
+      <div style="margin-bottom: 20px;">
+        <h4 style="margin-bottom: 10px; color: #333;">Quick Select:</h4>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;">
+          <button onclick="quickSelectPokemon(25)" class="quick-select-btn">Pikachu</button>
+          <button onclick="quickSelectPokemon(1)" class="quick-select-btn">Bulbasaur</button>
+          <button onclick="quickSelectPokemon(4)" class="quick-select-btn">Charmander</button>
+          <button onclick="quickSelectPokemon(7)" class="quick-select-btn">Squirtle</button>
+          <button onclick="quickSelectPokemon(150)" class="quick-select-btn">Mewtwo</button>
+          <button onclick="quickSelectPokemon(143)" class="quick-select-btn">Snorlax</button>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div style="display: flex; gap: 10px; justify-content: center;">
+        <button id="selectPokemonBtn" onclick="selectPokemon()" disabled
+                style="padding: 12px 24px; border: none; background: #2196F3; color: white; border-radius: 6px; cursor: pointer; font-weight: bold;">
+          Select This Pokémon
+        </button>
+        <button onclick="closePokemonSelector()"
+                style="padding: 12px 24px; border: 2px solid #ddd; background: white; color: #333; border-radius: 6px; cursor: pointer;">
+          Cancel
+        </button>
+      </div>
+
+      <!-- Close button -->
+      <button onclick="closePokemonSelector()" style="position: absolute; top: 10px; right: 15px; border: none; background: none; font-size: 24px; cursor: pointer; color: #666;">×</button>
+    </div>
   </div>
 
   <script>
     class Pokemon {
-      constructor(name, sprite, hp, atk){
+      constructor(name, sprite, hp, atk, def){
         this.name = name;
         this.sprite = sprite;
         this.hp = hp;
         this.maxHp = hp; // Store the original HP as max HP
         this.atk = atk;
+        this.def = def;
       }
     }
 
@@ -142,7 +212,8 @@
           data.name,
           data.sprites.front_default,
           data.stats.find(stat => stat.stat.name === 'hp').base_stat,
-          data.stats.find(stat => stat.stat.name === 'attack').base_stat
+          data.stats.find(stat => stat.stat.name === 'attack').base_stat,
+          data.stats.find(stat => stat.stat.name === 'defense').base_stat
         ));
     }
 
@@ -160,7 +231,7 @@
     }
 
     function attackEnemy() {
-      alert('Attack! ' + player.atk);
+      // alert('Attack! ' + player.atk);
       enemy.hp = Math.max(0, enemy.hp - player.atk);
       updateUI();
       setTimeout(() => {
@@ -184,6 +255,109 @@
 
     // Declare the variables
     let player, enemy;
+    let selectedPokemonData = null;
+
+    // Pokemon Selector Functions
+    function openPokemonSelector() {
+      document.getElementById('pokemonSelectorModal').style.display = 'flex';
+      document.getElementById('pokemonSearchInput').value = '';
+      document.getElementById('pokemonPreview').innerHTML = '<div style="color: #666;">Search for a Pokémon to preview</div>';
+      document.getElementById('selectPokemonBtn').disabled = true;
+      selectedPokemonData = null;
+    }
+
+    function closePokemonSelector() {
+      document.getElementById('pokemonSelectorModal').style.display = 'none';
+    }
+
+    async function searchForPokemon() {
+      const input = document.getElementById('pokemonSearchInput').value.toLowerCase().trim();
+      if (!input) {
+        alert('Please enter a Pokémon name or ID');
+        return;
+      }
+
+      try {
+        document.getElementById('pokemonPreview').innerHTML = '<div style="color: #666;">Loading...</div>';
+        document.getElementById('selectPokemonBtn').disabled = true;
+
+        const pokemonData = await fetchPokemon(input);
+        displayPokemonPreview(pokemonData);
+        selectedPokemonData = pokemonData;
+        document.getElementById('selectPokemonBtn').disabled = false;
+      } catch (error) {
+        document.getElementById('pokemonPreview').innerHTML = `<div style="color: #f44336;">Pokémon "${input}" not found. Please try another name or ID (1-1010)</div>`;
+        document.getElementById('selectPokemonBtn').disabled = true;
+        selectedPokemonData = null;
+      }
+    }
+
+    async function quickSelectPokemon(pokemonId) {
+      try {
+        document.getElementById('pokemonPreview').innerHTML = '<div style="color: #666;">Loading...</div>';
+        document.getElementById('selectPokemonBtn').disabled = true;
+
+        const pokemonData = await fetchPokemon(pokemonId);
+        displayPokemonPreview(pokemonData);
+        selectedPokemonData = pokemonData;
+        document.getElementById('selectPokemonBtn').disabled = false;
+        document.getElementById('pokemonSearchInput').value = pokemonData.name;
+      } catch (error) {
+        document.getElementById('pokemonPreview').innerHTML = '<div style="color: #f44336;">Error loading Pokémon</div>';
+        document.getElementById('selectPokemonBtn').disabled = true;
+        selectedPokemonData = null;
+      }
+    }
+
+    function displayPokemonPreview(pokemonData) {
+      const previewHtml = `
+        <div style="text-align: center;">
+          <img src="${pokemonData.sprite}" alt="${pokemonData.name}" style="width: 96px; height: 96px; margin-bottom: 10px;">
+          <h3 style="margin: 5px 0; color: #333; text-transform: capitalize;">${pokemonData.name}</h3>
+          <div style="color: #666; margin-bottom: 15px;">HP: ${pokemonData.hp} | ATK: ${pokemonData.atk} | DEF: ${pokemonData.def}</div>
+          <div style="background: #e8f5e8; padding: 10px; border-radius: 6px; font-size: 14px;">
+            <div><strong>Max HP:</strong> ${pokemonData.maxHp}</div>
+            <div><strong>Attack:</strong> ${pokemonData.atk}</div>
+            <div><strong>Defense:</strong> ${pokemonData.def}</div>
+          </div>
+        </div>
+      `;
+      document.getElementById('pokemonPreview').innerHTML = previewHtml;
+    }
+
+    function selectPokemon() {
+      if (!selectedPokemonData) {
+        alert('Please select a Pokémon first');
+        return;
+      }
+
+      // Reset the selected pokemon's HP to full
+      selectedPokemonData.hp = selectedPokemonData.maxHp;
+
+      // Replace the current player pokemon
+      player = selectedPokemonData;
+
+      // Update the player sprite
+      document.querySelector('.player img').src = player.sprite;
+
+      // Update the UI
+      updateUI();
+
+      // Close the modal
+      closePokemonSelector();
+
+      // Show confirmation
+      alert(`${player.name.charAt(0).toUpperCase() + player.name.slice(1)} is now your active Pokémon!`);
+    }
+
+    // Add Enter key support for search
+    document.addEventListener('DOMContentLoaded', function() {
+      document.getElementById('pokemonSearchInput').addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+          searchForPokemon();
+        }
+      });
+    });
 
     // Load both Pokemon
     fetchPokemon('cobalion').then(p => {
